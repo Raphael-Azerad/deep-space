@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Space · Signal-Detection Observatory (simulated)</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#panel">Skip to controls</a>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">◎</span> DEEP SPACE <span class="sub">signal-detection observatory</span></div>
+  <div class="status" role="status" aria-live="polite" id="status">Initialising…</div>
+  <button type="button" id="tourBtn" class="ghost" title="Show the 4-step observation walkthrough">Tour</button>
+  <div class="badge" id="classBadge" title="All generated data is synthetic">SIMULATED</div>
+</header>
+
+<main class="layout">
+  <section class="scope" aria-label="Waterfall spectrogram">
+    <div class="scope-head">
+      <span id="obsTitle" class="mono">—</span>
+      <span class="spacer"></span>
+      <button id="listenBtn" type="button" title="Sonification: plays a documented mapping of this observation (see Help)">▶ Listen</button>
+      <button id="stopBtn" type="button" disabled>■ Stop</button>
+      <label class="inline vol">Vol <input id="volume" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="Sonification volume"></label>
+      <button id="resetView" type="button">Reset view</button>
+      <label class="inline"><input type="checkbox" id="showTruth" disabled> Truth overlay</label>
+    </div>
+    <div class="jobbar" id="jobBar" hidden><progress id="jobProgress" max="1" value="0" aria-label="Drift search progress"></progress><span class="mono small" id="jobText"></span><button type="button" id="jobCancel">Cancel</button></div>
+    <p class="small dim sonnote" id="sonNote" hidden></p>
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="waterfall" tabindex="0" aria-label="Waterfall spectrogram: frequency on the horizontal axis, time downward. Wheel to zoom, drag to pan, shift-drag to select a region, click to select a candidate. Arrow keys pan, plus and minus zoom."></canvas>
+    </div>
+    <div class="scope-foot">
+      <div class="legend" id="legendBox"><div class="legend-bar"><canvas id="legend" width="256" height="10" aria-hidden="true"></canvas><div class="legend-ticks mono" id="legendTicks"></div></div><span class="small dim" id="legendUnit"></span></div>
+      <div class="readout mono" id="readout" aria-live="off">cursor: —</div>
+    </div>
+  </section>
+
+  <aside class="panel" id="panel" aria-label="Controls">
+    <nav class="tabs" role="tablist" aria-label="Panels">
+      <button role="tab" aria-selected="true" aria-controls="tab-obs" id="t-obs" title="Observe" aria-label="Observe">Obs</button>
+      <button role="tab" aria-selected="false" aria-controls="tab-cand" id="t-cand" title="Candidates" aria-label="Candidates">Cands</button>
+      <button role="tab" aria-selected="false" aria-controls="tab-det" id="t-det" title="Detector" aria-label="Detector">Det</button>
+      <button role="tab" aria-selected="false" aria-controls="tab-disp" id="t-disp" title="Display" aria-label="Display">View</button>
+      <button role="tab" aria-selected="false" aria-controls="tab-blind" id="t-blind" title="Blind discovery" aria-label="Blind discovery">Blind</button>
+      <button role="tab" aria-selected="false" aria-controls="tab-exp" id="t-exp" title="Experiment" aria-label="Experiment">Exp</button>
+      <button role="tab" aria-selected="false" aria-controls="tab-data" id="t-data" title="Data import / export" aria-label="Data">Data</button>
+      <button role="tab" aria-selected="false" aria-controls="tab-help" id="t-help" title="Help">Help</button>
+    </nav>
+
+    <div class="tab" role="tabpanel" id="tab-obs" aria-labelledby="t-obs">
+      <h2>Observation</h2>
+      <label>Scenario <select id="scenario"></select></label>
+      <p class="small dim" id="scenarioBlurb"></p>
+      <label>Synthesis mode
+        <select id="mode"><option value="stft">Mode 1 · Waveform → STFT</option><option value="direct">Mode 2 · Direct spectrogram synthesis</option></select>
+      </label>
+      <div class="grid2">
+        <label>Seed <input id="seed" type="number" value="42"></label>
+        <label>Sample rate (Hz) <input id="sampleRate" type="number" value="2560" min="1"></label>
+        <label>Freq bins <select id="nBins"><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label>
+        <label>Time steps <input id="nTime" type="number" value="256" min="16" max="2048"></label>
+        <label>Noise level <input id="noiseLevel" type="number" value="1" step="0.1" min="0.01"></label>
+        <label>Burst prob. <input id="burstProb" type="number" value="0.4" step="0.05" min="0" max="1"></label>
+      </div>
+      <details><summary>Override main signal</summary>
+        <div class="grid2">
+          <label>Amplitude (per-pixel SNR) <input id="amplitude" type="number" step="0.1" placeholder="scenario"></label>
+          <label>Start freq (bin) <input id="frequency" type="number" placeholder="scenario"></label>
+          <label>Drift (bins/step) <input id="driftRate" type="number" step="0.01" placeholder="scenario"></label>
+          <label>Signal start (step) <input id="signalStart" type="number" value="0" min="0"></label>
+          <label>Signal duration (steps) <input id="signalDuration" type="number" placeholder="to end"></label>
+        </div>
+      </details>
+      <button class="primary" id="generate" type="button">Generate &amp; detect</button>
+      <p class="small dim">Amplitude is expressed as per-pixel signal-to-noise power ratio, so it means the same in both modes.</p>
+    </div>
+
+    <div class="tab" role="tabpanel" id="tab-cand" aria-labelledby="t-cand" hidden>
+      <h2>Candidates <span class="mono small" id="candCount"></span></h2>
+      <div class="cmp mono small" id="mitigationCompare"></div>
+      <ol class="cand-list" id="candList" aria-label="Candidate list"></ol>
+      <div id="burstList" class="mono small"></div>
+      <div id="candDetail" class="cand-detail" aria-live="polite"></div>
+      <canvas id="profile" width="320" height="120" aria-label="Intensity along selected track compared with nearby background"></canvas>
+      <p class="small dim">Gold line: normalised power on the track. Cyan: mean of bins 3–6 channels away (background).</p>
+    </div>
+
+    <div class="tab" role="tabpanel" id="tab-det" aria-labelledby="t-det" hidden>
+      <h2>Detector settings</h2>
+      <div class="grid2">
+        <label>Threshold (score) <input id="threshold" type="number" value="6.5" step="0.5" min="1"></label>
+        <label>Max drift (bins/step) <input id="maxDrift" type="number" value="0.5" step="0.05" min="0" max="2"></label>
+        <label>Min coverage <input id="minCoverage" type="number" value="0.5" step="0.05" min="0.05" max="1"></label>
+        <label>Occupancy flag <input id="occupancyThreshold" type="number" value="0.3" step="0.05" min="0.05" max="1"></label>
+      </div>
+      <label class="inline"><input type="checkbox" id="mitigation"> Interference mitigation (mask persistent stationary channels)</label>
+      <label class="inline"><input type="checkbox" id="bursts" checked> Time-localised (burst) search: 32-step windows, threshold 7.5</label>
+      <button class="primary" id="runDetect" type="button">Run detector</button>
+      <p class="small">Score = Σ z / √n<sub>valid</sub> along a straight drift track. Under an assumption of independent, Gaussian-like noise this approximates an integrated SNR. It is <strong>not</strong> a probability.</p>
+      <p class="small dim">Mitigation removes channels where more than the occupancy fraction of samples are &gt;3σ. It keeps the original data intact (masked channels are hatched on the waterfall) and <strong>can remove real slowly-drifting signals</strong>.</p>
+      <div id="detStats" class="mono small"></div>
+    </div>
+
+    <div class="tab" role="tabpanel" id="tab-disp" aria-labelledby="t-disp" hidden>
+      <h2>Display <span class="small dim">(never affects detection)</span></h2>
+      <label>Palette <select id="palette"><option value="observatory">Observatory (navy → cyan → amber → white)</option><option value="viridis">Colour-blind safe (viridis-like)</option><option value="grayscale">Grayscale</option></select></label>
+      <label>Brightness <input id="brightness" type="range" min="-0.5" max="0.5" step="0.01" value="0"></label>
+      <label>Contrast <input id="contrast" type="range" min="0.2" max="4" step="0.05" value="1"></label>
+      <div class="grid2">
+        <label>Range min <input id="minDb" type="number" value="-3" step="1"></label>
+        <label>Range max <input id="maxDb" type="number" value="12" step="1"></label>
+        <label>Freq from (bin) <input id="vf0" type="number"></label>
+        <label>Freq to (bin) <input id="vf1" type="number"></label>
+        <label>Time from (step) <input id="vt0" type="number"></label>
+        <label>Time to (step) <input id="vt1" type="number"></label>
+      </div>
+      <button id="applyRange" type="button">Apply range</button>
+      <label class="inline"><input type="checkbox" id="grid" checked> Grid</label>
+      <label class="inline"><input type="checkbox" id="showCands" checked> Candidate overlays</label>
+    </div>
+
+    <div class="tab" role="tabpanel" id="tab-blind" aria-labelledby="t-blind" hidden>
+      <h2>Blind discovery</h2>
+      <p class="small">A hidden scenario is drawn from a seed. Inspect, run the detector, click the waterfall to mark suspected signals, then declare your verdict and reveal.</p>
+      <label>Blind seed <input id="blindSeed" type="number" value="2027"></label>
+      <button class="primary" id="blindStart" type="button">Start blind observation</button>
+      <div id="blindLive" hidden>
+        <p class="mono small" id="blindMarks">Marks: 0 (click the waterfall)</p>
+        <button id="blindClear" type="button">Clear marks</button>
+        <fieldset><legend>Your verdict</legend>
+          <label class="inline"><input type="radio" name="verdict" value="present"> Signal present</label>
+          <label class="inline"><input type="radio" name="verdict" value="absent"> Signal absent</label>
+        </fieldset>
+        <button class="gold" id="blindReveal" type="button">Reveal truth</button>
+      </div>
+      <div id="blindResult" class="small"></div>
+    </div>
+
+    <div class="tab" role="tabpanel" id="tab-exp" aria-labelledby="t-exp" hidden>
+      <h2>Experiment</h2>
+      <p class="small dim">Monte-Carlo trials using Mode 2 synthesis. Each signal trial injects one drifting tone at a random position and drift.</p>
+      <div class="grid2">
+        <label>Amplitudes (SNR, comma) <input id="expAmps" value="0.2,0.4,0.6,0.8,1,1.5"></label>
+        <label>Trials / amplitude <input id="expTrials" type="number" value="20" min="1"></label>
+        <label>Noise-only trials <input id="expNoise" type="number" value="40" min="0"></label>
+        <label>Size (bins = steps) <select id="expSize"><option>64</option><option selected>128</option><option>256</option></select></label>
+        <label>Threshold <input id="expThreshold" type="number" value="6.5" step="0.5"></label>
+        <label>Seed <input id="expSeed" type="number" value="1"></label>
+      </div>
+      <button class="primary" id="expRun" type="button">Run experiment</button> <button id="expStop" type="button" disabled>Stop</button>
+      <progress id="expProgress" max="1" value="0" aria-label="Experiment progress"></progress>
+      <canvas id="expChart" width="320" height="180" aria-label="Detection probability versus amplitude"></canvas>
+      <div id="expTable" class="mono small"></div>
+      <h2>ROC / threshold analysis</h2>
+      <canvas id="rocChart" width="320" height="220" aria-label="ROC-style curve: detection rate versus false-positive rate across thresholds"></canvas>
+      <div id="rocTable" class="mono small"></div>
+      <button id="expCSV" type="button" disabled>Export CSV</button> <button id="expJSON" type="button" disabled>Export JSON</button>
+    </div>
+
+    <div class="tab" role="tabpanel" id="tab-data" aria-labelledby="t-data" hidden>
+      <h2>Import</h2>
+      <p class="small">CSV (rows = time, columns = frequency) or JSON <code>{"data":[[...]], "freqs"?:[...], "times"?:[...]}</code>. Max 2048×2048, 20 MB, finite numbers only. Sample: <code>data/example-import.csv</code>.</p>
+      <input type="file" id="importFile" accept=".csv,.json,.txt" aria-label="Import CSV or JSON intensity matrix">
+      <div id="importMsg" class="small" role="alert"></div>
+      <h2>Export</h2>
+      <div class="btns">
+        <button id="exObs" type="button">Observation JSON</button>
+        <button id="exCands" type="button">Candidates CSV</button>
+        <button id="exPNG" type="button">Waterfall PNG</button>
+        <button id="exReport" type="button">Report (.md)</button>
+      </div>
+    </div>
+
+    <div class="tab help" role="tabpanel" id="tab-help" aria-labelledby="t-help" hidden>
+      <h2>How to read this</h2>
+      <p>The waterfall shows power in each frequency channel (horizontal) over time (downward). Brighter = more power, in dB relative to the median noise power.</p>
+      <p><strong>Mode 1 · Waveform → STFT</strong>: complex time-domain samples are synthesised (tones with drift via phase accumulation, plus Gaussian noise), cut into Hann-windowed frames and transformed with our own radix-2 FFT. This is the physically faithful path.</p>
+      <p><strong>Mode 2 · Direct synthesis</strong>: skips the waveform and draws each pixel's noise power from an exponential (χ², 2 dof) distribution and adds signal power along the track. Faster for large matrices; no spectral leakage or window effects.</p>
+      <p><strong>Detector</strong>: robust per-channel baseline (running median of channel medians) and noise (1.4826 × MAD) → z-scores → sum along every straight track (start bin × drift rate). Tracks leaving the band are not wrapped; they must cover ≥ the minimum fraction of time.</p>
+      <p><strong>Honesty</strong>: everything here is simulated or user-imported. A candidate is a statistical outlier or structured signal worth re-checking, often interference. Nothing here can establish the origin of a signal.</p>
+      <p><strong>Listen (sonification)</strong>: a documented mapping of the data to sound — <em>not</em> what a radio telescope "sounds like" (telescopes record voltages, not audio). Mode 1: the real part of the simulated complex baseband waveform, resampled so the observation lasts ~10 s; a baseband offset f is heard at k·|f| Hz where k is the speed-up shown. Spectrogram data (Mode 2, imports): each time row drives a bank of 48 sine oscillators (200–3200 Hz, log-spaced, low channel = low pitch) whose loudness is the row's power above the median. The gold playhead marks the row being heard.</p>
+      <p><strong>Re-observation test</strong>: for synthetic observations, the app asks the generator for new noise realisations of the same hidden configuration and runs the detector blind on each. A candidate that keeps reappearing is more credible; one that vanishes was likely a noise fluctuation. Real astronomers re-observe for the same reason.</p>
+      <p class="small dim">Keyboard: focus the waterfall, then arrows pan, + / − zoom, 0 resets, n / p step through candidates.</p>
+    </div>
+  </aside>
+</main>
+
+<div class="tour" id="tour" hidden>
+  <div class="tour-ring" id="tourRing" aria-hidden="true"></div>
+  <div class="tour-card" id="tourCard" role="dialog" aria-modal="false" aria-labelledby="tourTitle">
+    <div class="mono small dim" id="tourStep">1 / 4</div>
+    <h2 id="tourTitle">—</h2>
+    <p id="tourText" class="small"></p>
+    <div class="btns"><button type="button" id="tourPrev">Back</button><button type="button" class="primary" id="tourNext">Next</button><button type="button" id="tourSkip">Close tour</button></div>
+  </div>
+</div>
+
+<script src="engine/dsp.js"></script>
+<script src="engine/generator.js"></script>
+<script src="engine/detector.js"></script>
+<script src="engine/display.js"></script>
+<script src="engine/experiment.js"></script>
+<script src="engine/io.js"></script>
+<script src="engine/runner.js"></script>
+<script src="engine/sonify.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
