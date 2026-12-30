@@ -4,6 +4,8 @@ Find a drifting signal in simulated radio noise and check your detection against
 
 ![Deep Space in action](screenshots/demo.gif)
 
+[**Try the live demo →**](https://raphael-azerad.github.io/deep-space/app/) · [MIT license](LICENSE)
+
 **Run locally** · [Download ZIP](https://github.com/Raphael-Azerad/deep-space/archive/refs/heads/main.zip), extract it and open `app/index.html` in a browser. No account or server required.
 
 **Try this** · Select a candidate to trace it across the waterfall. Try **Blind** mode before revealing which signals were injected.
@@ -74,3 +76,7 @@ All numbers come from the shipped code and can be reproduced in the app's Experi
 - Tracks use the nearest bin only (no interpolation along the track), and the waterfall has no touch/pinch zoom.
 - Whether the Blob Web Worker starts when the page is opened from disk (`file://`) depends on the browser. If it fails, the search falls back to the main thread.
 - Mode 1 synthesises complex baseband samples only. There is no real-valued waveform option. A tone drifting past ±f_s/2 aliases to the other edge, as real sampled data does. The detector itself never wraps tracks.
+
+## License
+
+The original code is available under the [MIT license](LICENSE). Third-party data and assets are excluded and remain subject to their own terms.
